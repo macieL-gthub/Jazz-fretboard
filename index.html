@@ -60,10 +60,22 @@
       --string-plain: #cbd5e1;
     }
 
+    html, body, main, section, #progressionGrid {
+      overflow-anchor: none;
+    }
+
     body {
       touch-action: manipulation;
       -webkit-tap-highlight-color: transparent;
       user-select: none;
+    }
+
+    #standardSearchInput::-webkit-search-decoration,
+    #standardSearchInput::-webkit-search-cancel-button,
+    #standardSearchInput::-webkit-search-results-button,
+    #standardSearchInput::-webkit-search-results-decoration {
+      -webkit-appearance: none;
+      display: none;
     }
 
     /* Akcenty dla nut */
@@ -202,27 +214,30 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3">
         <!-- Dropdown standardu i wyszukiwarka z bazy 1460 utworów -->
         <div class="min-w-0">
-          <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
-            <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-              <span>Standard Jazzowy:</span>
-              <span id="standardsCountBadge" class="bg-amber-500/20 text-amber-300 px-1.5 py-0.2 rounded text-[10px] font-black border border-amber-500/30">1460 utworów</span>
+          <div class="flex items-center justify-between gap-2 mb-1 flex-nowrap">
+            <label for="standardSearchInput" class="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 min-w-0">
+              <span class="truncate">Standard Jazzowy:</span>
+              <span id="standardsCountBadge" class="bg-amber-500/20 text-amber-300 px-1.5 py-0.2 rounded text-[10px] font-black border border-amber-500/30 shrink-0">1460 utworów</span>
             </label>
-            <span id="searchResultsCount" class="text-[10px] text-amber-400/90 font-mono hidden"></span>
+            <span id="searchResultsCount" class="text-[10px] text-amber-400/90 font-mono whitespace-nowrap shrink-0 hidden"></span>
           </div>
 
-          <!-- Wyszukiwarka na żywo -->
-          <div class="relative mb-2">
+          <!-- Wyszukiwarka na żywo (owinięta w form role="search" dla poprawnego działania klawiatury Android/Samsung) -->
+          <form id="standardSearchForm" action="javascript:void(0)" role="search" class="relative mb-2" novalidate>
             <input 
-              type="text" 
+              type="search" 
               id="standardSearchInput" 
+              inputmode="search"
               enterkeyhint="search"
               autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
               spellcheck="false"
               placeholder="🔍 Szukaj standardu (np. Autumn, Blue Bossa, Coltrane)..." 
-              class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 text-xs text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 outline-none transition pr-7 shadow-inner"
+              class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 text-base sm:text-xs text-slate-200 placeholder-slate-500 rounded-xl px-3 py-1.5 sm:py-2 outline-none transition pr-8 shadow-inner"
             />
-            <button id="clearSearchBtn" type="button" class="hidden absolute right-2.5 top-2 text-slate-400 hover:text-white text-xs font-bold" title="Wyczyść szukanie">✕</button>
-          </div>
+            <button id="clearSearchBtn" type="button" tabindex="-1" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs font-bold p-1" title="Wyczyść szukanie">✕</button>
+          </form>
 
           <!-- Dropdown wyboru standardu -->
           <div class="relative">
@@ -4839,8 +4854,8 @@
       const startSelect = document.getElementById('rangeStartSelect');
       const endSelect = document.getElementById('rangeEndSelect');
 
-      startSelect.innerHTML = '';
-      endSelect.innerHTML = '';
+      const startFrag = document.createDocumentFragment();
+      const endFrag = document.createDocumentFragment();
 
       for (let i = 0; i < totalBars; i++) {
         const chordName = standard.bars[i] ? standard.bars[i].chord : '';
@@ -4848,14 +4863,19 @@
         optStart.value = i;
         optStart.textContent = `Takt ${i + 1} (${chordName})`;
         if (i === state.rangeStartBar) optStart.selected = true;
-        startSelect.appendChild(optStart);
+        startFrag.appendChild(optStart);
 
         const optEnd = document.createElement('option');
         optEnd.value = i;
         optEnd.textContent = `Takt ${i + 1} (${chordName})`;
         if (i === state.rangeEndBar) optEnd.selected = true;
-        endSelect.appendChild(optEnd);
+        endFrag.appendChild(optEnd);
       }
+
+      startSelect.innerHTML = '';
+      startSelect.appendChild(startFrag);
+      endSelect.innerHTML = '';
+      endSelect.appendChild(endFrag);
     }
 
     // --- FUNKCJE SAMODZIELNEJ ZMIANY ZAKRESU FRAZY ---
@@ -5015,6 +5035,11 @@
         `;
       }).join('');
 
+      if (isSearchUpdating || state.currentBarIndex === 0) {
+        grid.scrollLeft = 0;
+        return;
+      }
+
       const activeBtn = grid.querySelector(`[data-bar-idx="${state.currentBarIndex}"]`);
       if (activeBtn) {
         scrollProgressionGridToBar(grid, activeBtn, false);
@@ -5023,7 +5048,7 @@
 
     // Przewija wyłącznie poziomy pasek taktów (#progressionGrid), bez ruszania pionowego przewijania strony na mobile
     function scrollProgressionGridToBar(grid, activeBtn, smooth = false) {
-      if (!grid || !activeBtn) return;
+      if (!grid || !activeBtn || isSearchUpdating) return;
       const gridRect = typeof grid.getBoundingClientRect === 'function' ? grid.getBoundingClientRect() : null;
       const btnRect = typeof activeBtn.getBoundingClientRect === 'function' ? activeBtn.getBoundingClientRect() : null;
       let targetLeft = 0;
@@ -5034,8 +5059,8 @@
       }
       const maxScroll = Math.max(0, (grid.scrollWidth || 0) - (grid.clientWidth || 0));
       const clampedLeft = Math.max(0, Math.min(maxScroll, targetLeft));
-      if (typeof grid.scrollTo === 'function') {
-        grid.scrollTo({ left: clampedLeft, behavior: smooth ? 'smooth' : 'auto' });
+      if (smooth && typeof grid.scrollTo === 'function') {
+        grid.scrollTo({ left: clampedLeft, behavior: 'smooth' });
       } else {
         grid.scrollLeft = clampedLeft;
       }
@@ -5510,9 +5535,113 @@
 
     // --- OBSŁUGA BAZY 1460 STANDARDÓW JAZZOWYCH (WYSZUKIWARKA I FILTROWANIE) ---
     const standardSelect = document.getElementById('standardSelect');
+    const standardSearchForm = document.getElementById('standardSearchForm');
     const standardSearchInput = document.getElementById('standardSearchInput');
     const clearSearchBtn = document.getElementById('clearSearchBtn');
     const searchResultsCount = document.getElementById('searchResultsCount');
+
+    // Ochrona pionowej pozycji scrolla podczas wyszukiwania / zamykania klawiatury na Androidzie (Samsung/WebView)
+    let isSearchUpdating = false;
+    let activeSearchScrollGuard = null;
+    let lastSearchInteractionAt = 0;
+    let lastSearchSavedScrollY = 0;
+
+    function getCurrentScrollY() {
+      return Math.max(
+        0,
+        Math.round(
+          window.scrollY ||
+          window.pageYOffset ||
+          (document.documentElement ? document.documentElement.scrollTop : 0) ||
+          (document.body ? document.body.scrollTop : 0) ||
+          0
+        )
+      );
+    }
+
+    function cancelViewportScrollGuard() {
+      if (!activeSearchScrollGuard) return;
+      const g = activeSearchScrollGuard;
+      activeSearchScrollGuard = null;
+      if (g.rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(g.rafId);
+      g.timers.forEach((t) => clearTimeout(t));
+      window.removeEventListener('scroll', g.onScroll, true);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', g.onViewportChange);
+        window.visualViewport.removeEventListener('scroll', g.onViewportChange);
+      }
+    }
+
+    function lockViewportScroll(targetY, durationMs = 450) {
+      cancelViewportScrollGuard();
+      const lockedY = Math.max(0, Math.round(typeof targetY === 'number' ? targetY : getCurrentScrollY()));
+      let restoring = false;
+
+      const restoreNow = () => {
+        if (!activeSearchScrollGuard) return;
+        const currentY = getCurrentScrollY();
+        if (Math.abs(currentY - lockedY) > 1) {
+          restoring = true;
+          try {
+            window.scrollTo({ top: lockedY, left: 0, behavior: 'instant' });
+          } catch (err) {
+            if (typeof window.scrollTo === 'function') window.scrollTo(0, lockedY);
+          }
+          if (document.documentElement) document.documentElement.scrollTop = lockedY;
+          if (document.body) document.body.scrollTop = lockedY;
+          restoring = false;
+        }
+      };
+
+      const onScroll = () => {
+        if (restoring || !activeSearchScrollGuard) return;
+        restoreNow();
+      };
+
+      const onViewportChange = () => {
+        if (!activeSearchScrollGuard) return;
+        restoreNow();
+      };
+
+      const guard = {
+        lockedY,
+        rafId: null,
+        timers: [],
+        onScroll,
+        onViewportChange
+      };
+      activeSearchScrollGuard = guard;
+
+      window.addEventListener('scroll', onScroll, { passive: true, capture: true });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', onViewportChange);
+        window.visualViewport.addEventListener('scroll', onViewportChange);
+      }
+
+      restoreNow();
+      if (typeof requestAnimationFrame === 'function') {
+        guard.rafId = requestAnimationFrame(() => {
+          restoreNow();
+          if (activeSearchScrollGuard === guard) {
+            guard.rafId = requestAnimationFrame(() => restoreNow());
+          }
+        });
+      }
+
+      [40, 100, 200, 350, 500].forEach((ms) => {
+        if (ms < durationMs) {
+          guard.timers.push(setTimeout(restoreNow, ms));
+        }
+      });
+      guard.timers.push(setTimeout(() => {
+        restoreNow();
+        cancelViewportScrollGuard();
+      }, durationMs));
+    }
+
+    // Ręczne dotknięcie ekranu lub przewijanie kółkiem natychmiast zwalnia blokadę scrolla
+    window.addEventListener('touchstart', cancelViewportScrollGuard, { passive: true, capture: true });
+    window.addEventListener('wheel', cancelViewportScrollGuard, { passive: true, capture: true });
 
     // Lista najbardziej znanych kanonicznych standardów jazzowych do szybkiego wyboru
     const POPULAR_STANDARDS_KEYWORDS = [
@@ -5529,14 +5658,16 @@
     function populateStandardSelect(items = null) {
       if (!standardSelect) return;
       currentFilteredList = items || JAZZ_STANDARDS.map((s, idx) => ({ std: s, idx }));
-      
-      standardSelect.innerHTML = '';
+
+      const frag = document.createDocumentFragment();
 
       if (currentFilteredList.length === 0) {
         const opt = document.createElement('option');
         opt.value = '';
         opt.textContent = '❌ Brak utworów spełniających kryteria';
-        standardSelect.appendChild(opt);
+        frag.appendChild(opt);
+        standardSelect.innerHTML = '';
+        standardSelect.appendChild(frag);
         if (searchResultsCount) {
           searchResultsCount.textContent = '0 / 1460';
           searchResultsCount.classList.remove('hidden');
@@ -5551,8 +5682,11 @@
         if (idx === state.standardIndex) {
           opt.selected = true;
         }
-        standardSelect.appendChild(opt);
+        frag.appendChild(opt);
       });
+
+      standardSelect.innerHTML = '';
+      standardSelect.appendChild(frag);
 
       if (searchResultsCount) {
         if (items && items.length < JAZZ_STANDARDS.length) {
@@ -5603,60 +5737,94 @@
       updateUI();
     }
 
-    function applySearch(query) {
+    function applySearch(query, options = {}) {
+      const savedScrollY = typeof options.savedScrollY === 'number' ? options.savedScrollY : getCurrentScrollY();
+      lastSearchSavedScrollY = savedScrollY;
+      lastSearchInteractionAt = Date.now();
+      const lockMs = options.lockDurationMs || 450;
+
       const q = query.trim().toLowerCase();
-      if (!q) {
-        if (clearSearchBtn) clearSearchBtn.classList.add('hidden');
-        populateStandardSelect();
-        return;
-      }
-
-      if (clearSearchBtn) clearSearchBtn.classList.remove('hidden');
-
-      const matches = [];
-      JAZZ_STANDARDS.forEach((std, idx) => {
-        const titleMatch = std.title.toLowerCase().includes(q);
-        const composerMatch = std.composer.toLowerCase().includes(q);
-        const styleMatch = std.style.toLowerCase().includes(q);
-        const keyMatch = std.key.toLowerCase().includes(q);
-        if (titleMatch || composerMatch || styleMatch || keyMatch) {
-          matches.push({ std, idx });
+      isSearchUpdating = true;
+      try {
+        if (!q) {
+          if (clearSearchBtn) clearSearchBtn.classList.add('hidden');
+          populateStandardSelect();
+          return;
         }
-      });
 
-      populateStandardSelect(matches);
+        if (clearSearchBtn) clearSearchBtn.classList.remove('hidden');
 
-      // Jeśli aktualnie wybrany standard nie pasuje, wybierz pierwszy pasujący
-      const isCurrentInMatches = matches.some(m => m.idx === state.standardIndex);
-      if (!isCurrentInMatches && matches.length > 0) {
-        selectStandardByIndex(matches[0].idx);
+        const matches = [];
+        JAZZ_STANDARDS.forEach((std, idx) => {
+          const titleMatch = std.title.toLowerCase().includes(q);
+          const composerMatch = std.composer.toLowerCase().includes(q);
+          const styleMatch = std.style.toLowerCase().includes(q);
+          const keyMatch = std.key.toLowerCase().includes(q);
+          if (titleMatch || composerMatch || styleMatch || keyMatch) {
+            matches.push({ std, idx });
+          }
+        });
+
+        populateStandardSelect(matches);
+
+        // Jeśli aktualnie wybrany standard nie pasuje, wybierz pierwszy pasujący (bez przewijania ekranu)
+        const isCurrentInMatches = matches.some(m => m.idx === state.standardIndex);
+        if (!isCurrentInMatches && matches.length > 0) {
+          selectStandardByIndex(matches[0].idx);
+        }
+      } finally {
+        isSearchUpdating = false;
+        lockViewportScroll(savedScrollY, lockMs);
       }
     }
 
+    function commitSearchAndDismissKeyboard(e) {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+      const savedScrollY = getCurrentScrollY();
+      lastSearchSavedScrollY = savedScrollY;
+      lastSearchInteractionAt = Date.now();
+      if (standardSearchInput) {
+        applySearch(standardSearchInput.value, { savedScrollY, lockDurationMs: 650 });
+        standardSearchInput.blur();
+      }
+      lockViewportScroll(savedScrollY, 650);
+    }
+
+    if (standardSearchForm) {
+      standardSearchForm.addEventListener('submit', commitSearchAndDismissKeyboard);
+    }
+
     if (standardSearchInput) {
+      standardSearchInput.addEventListener('focus', () => {
+        lastSearchSavedScrollY = getCurrentScrollY();
+      });
       standardSearchInput.addEventListener('input', (e) => {
-        applySearch(e.target.value);
+        const savedScrollY = getCurrentScrollY();
+        applySearch(e.target.value, { savedScrollY, lockDurationMs: 450 });
       });
       standardSearchInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          const savedScrollY = window.scrollY || window.pageYOffset || 0;
-          applySearch(standardSearchInput.value);
-          standardSearchInput.blur();
-          if (typeof window.scrollTo === 'function') {
-            window.scrollTo(0, savedScrollY);
-            if (typeof requestAnimationFrame === 'function') {
-              requestAnimationFrame(() => window.scrollTo(0, savedScrollY));
-            }
-          }
+        if (e.key === 'Enter' || e.keyCode === 13 || e.which === 13) {
+          commitSearchAndDismissKeyboard(e);
+        }
+      });
+      standardSearchInput.addEventListener('search', () => {
+        const savedScrollY = getCurrentScrollY();
+        applySearch(standardSearchInput.value, { savedScrollY, lockDurationMs: 550 });
+      });
+      standardSearchInput.addEventListener('blur', () => {
+        // Chroni przed skokiem ekranu podczas chowania klawiatury ekranowej na Androidzie (adjustResize)
+        if (Date.now() - lastSearchInteractionAt < 1500) {
+          lockViewportScroll(lastSearchSavedScrollY, 550);
         }
       });
     }
 
     if (clearSearchBtn) {
       clearSearchBtn.addEventListener('click', () => {
+        const savedScrollY = getCurrentScrollY();
         if (standardSearchInput) standardSearchInput.value = '';
-        applySearch('');
+        applySearch('', { savedScrollY, lockDurationMs: 350 });
       });
     }
 
@@ -5664,69 +5832,76 @@
     const filterButtons = document.querySelectorAll('.quick-filter-btn');
     filterButtons.forEach(btn => {
       btn.addEventListener('click', () => {
+        const savedScrollY = getCurrentScrollY();
         const filterType = btn.getAttribute('data-filter');
 
         // Stylizacja aktywnego przycisku
         filterButtons.forEach(b => {
-          b.className = 'quick-filter-btn px-2 py-0.5 rounded-lg border border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200 hover:border-slate-700 active:scale-95 transition';
+          b.className = 'quick-filter-btn shrink-0 px-2 py-0.5 rounded-lg border border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200 hover:border-slate-700 active:scale-95 transition';
         });
-        btn.className = 'quick-filter-btn px-2 py-0.5 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-300 font-bold hover:bg-amber-500/25 active:scale-95 transition';
+        btn.className = 'quick-filter-btn shrink-0 px-2 py-0.5 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-300 font-bold hover:bg-amber-500/25 active:scale-95 transition';
 
         if (standardSearchInput) standardSearchInput.value = '';
         if (clearSearchBtn) clearSearchBtn.classList.add('hidden');
 
-        if (filterType === 'all') {
-          populateStandardSelect();
-        } else if (filterType === 'popular') {
-          const popularList = [];
-          JAZZ_STANDARDS.forEach((std, idx) => {
-            const lowTitle = std.title.toLowerCase();
-            if (POPULAR_STANDARDS_KEYWORDS.some(k => lowTitle.includes(k))) {
-              popularList.push({ std, idx });
+        isSearchUpdating = true;
+        try {
+          if (filterType === 'all') {
+            populateStandardSelect();
+          } else if (filterType === 'popular') {
+            const popularList = [];
+            JAZZ_STANDARDS.forEach((std, idx) => {
+              const lowTitle = std.title.toLowerCase();
+              if (POPULAR_STANDARDS_KEYWORDS.some(k => lowTitle.includes(k))) {
+                popularList.push({ std, idx });
+              }
+            });
+            populateStandardSelect(popularList);
+            const isCur = popularList.some(m => m.idx === state.standardIndex);
+            if (!isCur && popularList.length > 0) {
+              selectStandardByIndex(popularList[0].idx);
             }
-          });
-          populateStandardSelect(popularList);
-          const isCur = popularList.some(m => m.idx === state.standardIndex);
-          if (!isCur && popularList.length > 0) {
-            selectStandardByIndex(popularList[0].idx);
-          }
-        } else if (filterType === 'swing') {
-          const swingList = [];
-          JAZZ_STANDARDS.forEach((std, idx) => {
-            if (std.style.toLowerCase().includes('swing')) {
-              swingList.push({ std, idx });
+          } else if (filterType === 'swing') {
+            const swingList = [];
+            JAZZ_STANDARDS.forEach((std, idx) => {
+              if (std.style.toLowerCase().includes('swing')) {
+                swingList.push({ std, idx });
+              }
+            });
+            populateStandardSelect(swingList);
+            const isCur = swingList.some(m => m.idx === state.standardIndex);
+            if (!isCur && swingList.length > 0) {
+              selectStandardByIndex(swingList[0].idx);
             }
-          });
-          populateStandardSelect(swingList);
-          const isCur = swingList.some(m => m.idx === state.standardIndex);
-          if (!isCur && swingList.length > 0) {
-            selectStandardByIndex(swingList[0].idx);
-          }
-        } else if (filterType === 'bossa') {
-          const bossaList = [];
-          JAZZ_STANDARDS.forEach((std, idx) => {
-            const st = std.style.toLowerCase();
-            if (st.includes('bossa') || st.includes('latin') || st.includes('samba')) {
-              bossaList.push({ std, idx });
+          } else if (filterType === 'bossa') {
+            const bossaList = [];
+            JAZZ_STANDARDS.forEach((std, idx) => {
+              const st = std.style.toLowerCase();
+              if (st.includes('bossa') || st.includes('latin') || st.includes('samba')) {
+                bossaList.push({ std, idx });
+              }
+            });
+            populateStandardSelect(bossaList);
+            const isCur = bossaList.some(m => m.idx === state.standardIndex);
+            if (!isCur && bossaList.length > 0) {
+              selectStandardByIndex(bossaList[0].idx);
             }
-          });
-          populateStandardSelect(bossaList);
-          const isCur = bossaList.some(m => m.idx === state.standardIndex);
-          if (!isCur && bossaList.length > 0) {
-            selectStandardByIndex(bossaList[0].idx);
-          }
-        } else if (filterType === 'ballad') {
-          const balladList = [];
-          JAZZ_STANDARDS.forEach((std, idx) => {
-            if (std.style.toLowerCase().includes('ballad')) {
-              balladList.push({ std, idx });
+          } else if (filterType === 'ballad') {
+            const balladList = [];
+            JAZZ_STANDARDS.forEach((std, idx) => {
+              if (std.style.toLowerCase().includes('ballad')) {
+                balladList.push({ std, idx });
+              }
+            });
+            populateStandardSelect(balladList);
+            const isCur = balladList.some(m => m.idx === state.standardIndex);
+            if (!isCur && balladList.length > 0) {
+              selectStandardByIndex(balladList[0].idx);
             }
-          });
-          populateStandardSelect(balladList);
-          const isCur = balladList.some(m => m.idx === state.standardIndex);
-          if (!isCur && balladList.length > 0) {
-            selectStandardByIndex(balladList[0].idx);
           }
+        } finally {
+          isSearchUpdating = false;
+          lockViewportScroll(savedScrollY, 350);
         }
       });
     });
@@ -5735,9 +5910,16 @@
     populateStandardSelect();
 
     standardSelect.addEventListener('change', (e) => {
+      const savedScrollY = getCurrentScrollY();
       const idx = parseInt(e.target.value);
       if (!isNaN(idx) && idx >= 0 && idx < JAZZ_STANDARDS.length) {
-        selectStandardByIndex(idx);
+        isSearchUpdating = true;
+        try {
+          selectStandardByIndex(idx);
+        } finally {
+          isSearchUpdating = false;
+          lockViewportScroll(savedScrollY, 350);
+        }
       }
     });
 

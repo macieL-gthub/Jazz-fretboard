@@ -151,6 +151,16 @@ jobs:
       - name: Compile standalone signed Android APK
         working-directory: /tmp/android-app/android
         run: |
+          node -e '
+            const fs = require("fs");
+            const gradlePath = "app/build.gradle";
+            let gradle = fs.readFileSync(gradlePath, "utf8");
+            const runNum = parseInt(process.env.GITHUB_RUN_NUMBER || "1", 10) || 1;
+            gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${runNum + 1}`);
+            gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "1.0.${runNum}"`);
+            fs.writeFileSync(gradlePath, gradle, "utf8");
+            console.log(`Stamped Android APK versionCode=${runNum + 1}, versionName=1.0.${runNum}`);
+          '
           chmod +x gradlew
           ./gradlew assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/JazzFretboardLab-Android.apk"
