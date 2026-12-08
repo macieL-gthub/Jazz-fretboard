@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jazz-fretboard-v4';
+const CACHE_NAME = 'jazz-fretboard-v5';
 const SOUNDFONT_CACHE_NAME = 'jazz-fretboard-soundfonts-v1';
 
 const PRECACHE_LOCAL_URLS = [

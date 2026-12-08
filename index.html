@@ -215,10 +215,13 @@
             <input 
               type="text" 
               id="standardSearchInput" 
+              enterkeyhint="search"
+              autocomplete="off"
+              spellcheck="false"
               placeholder="🔍 Szukaj standardu (np. Autumn, Blue Bossa, Coltrane)..." 
               class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 text-xs text-slate-200 placeholder-slate-500 rounded-xl px-3 py-2 outline-none transition pr-7 shadow-inner"
             />
-            <button id="clearSearchBtn" class="hidden absolute right-2.5 top-2 text-slate-400 hover:text-white text-xs font-bold" title="Wyczyść szukanie">✕</button>
+            <button id="clearSearchBtn" type="button" class="hidden absolute right-2.5 top-2 text-slate-400 hover:text-white text-xs font-bold" title="Wyczyść szukanie">✕</button>
           </div>
 
           <!-- Dropdown wyboru standardu -->
@@ -5014,7 +5017,27 @@
 
       const activeBtn = grid.querySelector(`[data-bar-idx="${state.currentBarIndex}"]`);
       if (activeBtn) {
-        activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        scrollProgressionGridToBar(grid, activeBtn, false);
+      }
+    }
+
+    // Przewija wyłącznie poziomy pasek taktów (#progressionGrid), bez ruszania pionowego przewijania strony na mobile
+    function scrollProgressionGridToBar(grid, activeBtn, smooth = false) {
+      if (!grid || !activeBtn) return;
+      const gridRect = typeof grid.getBoundingClientRect === 'function' ? grid.getBoundingClientRect() : null;
+      const btnRect = typeof activeBtn.getBoundingClientRect === 'function' ? activeBtn.getBoundingClientRect() : null;
+      let targetLeft = 0;
+      if (gridRect && btnRect && gridRect.width > 0) {
+        targetLeft = (grid.scrollLeft || 0) + (btnRect.left - gridRect.left) - (gridRect.width / 2) + (btnRect.width / 2);
+      } else if (typeof activeBtn.offsetLeft === 'number') {
+        targetLeft = activeBtn.offsetLeft - ((grid.clientWidth || 0) / 2) + ((activeBtn.offsetWidth || 0) / 2);
+      }
+      const maxScroll = Math.max(0, (grid.scrollWidth || 0) - (grid.clientWidth || 0));
+      const clampedLeft = Math.max(0, Math.min(maxScroll, targetLeft));
+      if (typeof grid.scrollTo === 'function') {
+        grid.scrollTo({ left: clampedLeft, behavior: smooth ? 'smooth' : 'auto' });
+      } else {
+        grid.scrollLeft = clampedLeft;
       }
     }
 
@@ -5346,13 +5369,19 @@
     }
 
     function highlightActivePlayingBar(barIdx) {
+      const grid = document.getElementById('progressionGrid');
+      let activeCell = null;
       document.querySelectorAll('.bar-grid-cell').forEach(cell => {
         if (parseInt(cell.dataset.barIdx) === barIdx) {
           cell.classList.add('bar-active-playing');
+          activeCell = cell;
         } else {
           cell.classList.remove('bar-active-playing');
         }
       });
+      if (grid && activeCell) {
+        scrollProgressionGridToBar(grid, activeCell, true);
+      }
     }
 
     function clearNoteHighlights() {
@@ -5607,6 +5636,20 @@
     if (standardSearchInput) {
       standardSearchInput.addEventListener('input', (e) => {
         applySearch(e.target.value);
+      });
+      standardSearchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const savedScrollY = window.scrollY || window.pageYOffset || 0;
+          applySearch(standardSearchInput.value);
+          standardSearchInput.blur();
+          if (typeof window.scrollTo === 'function') {
+            window.scrollTo(0, savedScrollY);
+            if (typeof requestAnimationFrame === 'function') {
+              requestAnimationFrame(() => window.scrollTo(0, savedScrollY));
+            }
+          }
+        }
       });
     }
 
